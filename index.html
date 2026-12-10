@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Japanese Motion Game</title>
+  <style>
+    :root { --ink:#20243a; --muted:#667085; --primary:#6757d9; --soft:#f2f0ff; --good:#168653; --bad:#c43d4d; }
+    * { box-sizing:border-box }
+    body { margin:0; font-family:system-ui,-apple-system,"Noto Sans Thai",sans-serif; color:var(--ink); background:linear-gradient(135deg,#f7f5ff,#edf7ff); min-height:100vh; }
+    .wrap { width:min(1100px,94vw); margin:28px auto; }
+    header { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:18px; }
+    h1 { margin:0; font-size:clamp(1.5rem,3vw,2.2rem); }
+    .sub { color:var(--muted); margin-top:5px; }
+    .pill { background:white; border:1px solid #e4e1f5; padding:9px 14px; border-radius:999px; font-weight:700; }
+    .layout { display:grid; grid-template-columns:1.1fr .9fr; gap:18px; }
+    .panel { background:#fff; border:1px solid #e8e7f0; border-radius:22px; padding:20px; box-shadow:0 10px 30px #29245b0c; }
+    .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:16px; }
+    .stat { background:var(--soft); border-radius:15px; padding:12px; text-align:center; }
+    .stat small { display:block; color:var(--muted); }
+    .stat strong { font-size:1.4rem; }
+    .timer { color:var(--primary); }
+    .question { min-height:270px; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; background:#faf9ff; border:2px dashed #d9d4ff; border-radius:18px; padding:20px; }
+    .emoji { font-size:clamp(4rem,10vw,6rem); line-height:1.2; }
+    .word { font-size:clamp(2rem,5vw,3rem); font-weight:800; margin:8px 0 0; }
+    .meaning { color:var(--muted); font-size:1.1rem; }
+    .instruction { margin-top:12px; background:white; padding:10px 14px; border-radius:12px; max-width:540px; }
+    .controls { display:flex; flex-wrap:wrap; gap:10px; margin-top:15px; }
+    button { border:0; border-radius:12px; padding:12px 16px; font:inherit; font-weight:700; cursor:pointer; background:var(--primary); color:white; }
+    button.secondary { background:#eeecf8; color:var(--ink); }
+    button.success { background:var(--good); }
+    button:disabled { opacity:.45; cursor:not-allowed; }
+    video { width:100%; border-radius:15px; background:#171923; aspect-ratio:4/3; object-fit:cover; transform:scaleX(-1); }
+    .camera-status { font-size:.92rem; color:var(--muted); margin:10px 0; }
+    .feedback { min-height:28px; margin-top:12px; font-weight:700; }
+    .feedback.good { color:var(--good); } .feedback.bad { color:var(--bad); }
+    .progress { height:9px; background:#eceaf5; border-radius:99px; overflow:hidden; margin-top:14px; }
+    .progress > div { height:100%; width:0; background:var(--primary); transition:width .2s; }
+    .help { color:var(--muted); font-size:.9rem; line-height:1.55; }
+    .gesture-list { padding-left:20px; margin:8px 0 0; }
+    .gesture-list li { margin:5px 0; }
+    .hidden { display:none !important; }
+    .overlay { position:fixed; inset:0; background:#15142b99; display:grid; place-items:center; padding:20px; z-index:5; }
+    .modal { background:white; width:min(520px,100%); border-radius:22px; padding:26px; text-align:center; }
+    .modal h2 { margin-top:0; }
+    @media(max-width:800px){ .layout{grid-template-columns:1fr} .wrap{margin:16px auto} }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>🎮 Japanese Motion Game</h1>
+      <div class="sub">ฟังคำศัพท์ภาษาญี่ปุ่น แล้วแสดงท่าทางให้ตรงกับความหมาย</div>
+    </div>
+    <div class="pill">⏱ เวลาเล่นต่อรอบ 01:30 นาที</div>
+  </header>
+
+  <div class="layout">
+    <main class="panel">
+      <div class="stats">
+        <div class="stat"><small>เวลาที่เหลือ</small><strong class="timer" id="time">01:30</strong></div>
+        <div class="stat"><small>คะแนน</small><strong id="score">0</strong></div>
+        <div class="stat"><small>ข้อที่</small><strong id="round">0/8</strong></div>
+      </div>
+      <div class="question">
+        <div class="emoji" id="emoji">🌅</div>
+        <div class="word" id="word">พร้อมหรือยัง?</div>
+        <div class="meaning" id="meaning">กดเริ่มเกมเพื่อรับโจทย์</div>
+        <div class="instruction" id="instruction">เมื่อระบบตรวจพบท่าทางถูกต้อง จะเปลี่ยนเป็นโจทย์ถัดไปทันที</div>
+      </div>
+      <div class="progress"><div id="progress"></div></div>
+      <div class="feedback" id="feedback" aria-live="polite"></div>
+      <div class="controls">
+        <button id="start">เริ่มเกม</button>
+        <button class="secondary" id="camera">เปิดกล้องตรวจจับท่าทาง</button>
+        <button class="secondary" id="repeat" disabled>🔊 ฟังเสียงอีกครั้ง</button>
+        <button class="secondary" id="skip" disabled>ข้ามข้อนี้</button>
+      </div>
+      <p class="help">หากกล้องตรวจจับไม่ได้ สามารถใช้ปุ่มทดสอบด้านล่างแทนได้ (สำหรับทดสอบต้นแบบเท่านั้น)</p>
+      <div id="manual" class="controls"></div>
+    </main>
+
+    <aside class="panel">
+      <h2 style="margin-top:0">📷 กล้องตรวจจับท่าทาง</h2>
+      <video id="video" autoplay playsinline muted></video>
+      <div class="camera-status" id="cameraStatus">ยังไม่ได้เปิดกล้อง</div>
+      <div class="camera-status" id="detectStatus">สถานะการตรวจจับ: รอเปิดกล้อง</div>
+      <div class="help">
+        <b>วิธีเล่น</b>
+        <ol>
+          <li>กด “เปิดกล้องตรวจจับท่าทาง” และอนุญาตให้เว็บไซต์ใช้กล้อง</li>
+          <li>กด “เริ่มเกม” แล้วฟังเสียงคำศัพท์</li>
+          <li>แสดงท่าทางให้ตรงกับคำศัพท์ และค้างท่าไว้ประมาณ 1 วินาที</li>
+          <li>เมื่อตรวจพบคำตอบถูกต้อง เกมจะไปยังโจทย์ถัดไปทันที</li>
+        </ol>
+        <b>ท่าทางเป้าหมาย</b>
+        <ul class="gesture-list">
+          <li>おきます — ยืนแล้วยืดแขนทั้งสองขึ้นเหนือศีรษะ</li>
+          <li>ねます — ประกบมือข้างแก้ม เอียงศีรษะเหมือนหนุนหมอน</li>
+          <li>たべます — ทำท่าหยิบอาหารแล้วยกเข้าปาก</li>
+          <li>のみます — ทำมือเหมือนถือแก้วแล้วยกเข้าปาก</li>
+          <li>みます — ชี้นิ้วทั้งสองข้างใกล้ดวงตา</li>
+          <li>ききます — ยกมือข้างหนึ่งใกล้ใบหู</li>
+          <li>すわります — นั่งลงบนเก้าอี้ (ให้กล้องเห็นเข่า)</li>
+          <li>たちます — ลุกขึ้นยืนจากเก้าอี้ (ให้กล้องเห็นเข่า)</li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div class="overlay" id="endOverlay">
+  <div class="modal">
+    <h2 id="endTitle">Japanese Motion Game</h2>
+    <p id="endText">ฝึกคำศัพท์ด้วยท่าทางให้ครบภายใน 1 นาที 30 วินาที</p>
+    <p><b>คะแนน: <span id="finalScore">0</span></b></p>
+    <button id="playAgain">เล่นอีกครั้ง</button>
+  </div>
+</div>
+
+<script type="module">
+  import { FilesetResolver, PoseLandmarker }
+    from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+  const WORDS = [
+    {word:"おきます", kanji:"起きます", meaning:"ตื่นนอน", emoji:"🌅", gesture:"ยืดแขนทั้งสองขึ้นเหนือศีรษะ", audio:"okimasu"},
+    {word:"ねます", kanji:"寝ます", meaning:"นอน", emoji:"😴", gesture:"ประกบมือข้างแก้มและเอียงศีรษะ", audio:"nemasu"},
+    {word:"たべます", kanji:"食べます", meaning:"กิน", emoji:"🍙", gesture:"ทำท่าหยิบอาหารแล้วยกเข้าปาก", audio:"tabemasu"},
+    {word:"のみます", kanji:"飲みます", meaning:"ดื่ม", emoji:"🥤", gesture:"ทำมือเหมือนถือแก้วแล้วยกเข้าปาก", audio:"nomimasu"},
+    {word:"みます", kanji:"見ます", meaning:"ดู", emoji:"👀", gesture:"ชี้นิ้วทั้งสองข้างใกล้ดวงตา", audio:"mimasu"},
+    {word:"ききます", kanji:"聞きます", meaning:"ฟัง", emoji:"👂", gesture:"ยกมือข้างหนึ่งใกล้ใบหู", audio:"kikimasu"},
+    {word:"すわります", kanji:"座ります", meaning:"นั่ง", emoji:"🪑", gesture:"นั่งลงบนเก้าอี้", audio:"suwarimasu"},
+    {word:"たちます", kanji:"立ちます", meaning:"ยืน", emoji:"🧍", gesture:"ลุกขึ้นยืนจากเก้าอี้", audio:"tachimasu"}
+  ];
+
+  const $ = id => document.getElementById(id);
+  let order=[], index=0, score=0, seconds=90, timer=null, running=false;
+  let stream=null, poseLandmarker=null, raf=null;
+  let stableCount=0, lastGesture="", lastActionAt=0, previousHipY=null;
+  const video=$("video");
+
+  function shuffle(a){ return [...a].sort(()=>Math.random()-.5); }
+  function timeText(s){ return `${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`; }
+  function current(){ return WORDS[order[index]]; }
+  function speak(word){ if(!("speechSynthesis" in window)) return; speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(word); u.lang="ja-JP"; u.rate=.82; speechSynthesis.speak(u); }
+  function render(){
+    if(index>=order.length){ finish(true); return; }
+    const w=current();
+    $("emoji").textContent=w.emoji; $("word").textContent=w.word;
+    $("meaning").textContent=w.meaning; $("instruction").textContent="แสดงท่าทาง: "+w.gesture;
+    $("round").textContent=`${index+1}/${WORDS.length}`;
+    $("progress").style.width=`${index/WORDS.length*100}%`;
+    $("repeat").disabled=false; $("skip").disabled=false;
+    stableCount=0; lastGesture=""; previousHipY=null;
+    speak(w.word);
+  }
+  function start(){
+    clearInterval(timer); order=shuffle(WORDS.map((_,i)=>i)); index=0; score=0; seconds=90; running=true;
+    $("score").textContent="0"; $("time").textContent=timeText(seconds);
+    $("endOverlay").classList.add("hidden"); $("feedback").textContent="เริ่มเล่นได้เลย!"; $("feedback").className="feedback";
+    render();
+    timer=setInterval(()=>{ seconds--; $("time").textContent=timeText(seconds); if(seconds<=0) finish(false); },1000);
+  }
+  function finish(completed){
+    if(!running) return;
+    running=false; clearInterval(timer);
+    $("endTitle").textContent=completed?"เก่งมาก! 🎉":"หมดเวลาแล้ว ⏰";
+    $("endText").textContent=completed?"ทำครบทั้ง 8 คำศัพท์แล้ว":"หมดเวลาในการเล่นรอบนี้";
+    $("finalScore").textContent=score; $("endOverlay").classList.remove("hidden");
+    $("progress").style.width=`${index/WORDS.length*100}%`;
+    $("repeat").disabled=true; $("skip").disabled=true;
+  }
+  function correct(source="camera"){
+    if(!running || Date.now()-lastActionAt<900) return;
+    lastActionAt=Date.now(); score++; $("score").textContent=score;
+    $("feedback").textContent="ถูกต้อง! ✓ กำลังไปข้อถัดไป"; $("feedback").className="feedback good";
+    index++; stableCount=0;
+    if(index>=order.length){ finish(true); return; }
+    render(); // เปลี่ยนโจทย์ทันทีเมื่อทำท่าถูก
+  }
+  function skip(){ if(!running) return; index++; $("feedback").textContent="ข้ามไปข้อถัดไป"; $("feedback").className="feedback"; if(index>=order.length) finish(true); else render(); }
+
+  $("start").addEventListener("click",start);
+  $("playAgain").addEventListener("click",start);
+  $("repeat").addEventListener("click",()=>{ if(running) speak(current().word); });
+  $("skip").addEventListener("click",skip);
+
+  // ปุ่มสำรองสำหรับทดสอบ flow เกมในกรณีไม่มีกล้องหรือยังไม่ได้ตั้งค่าโมเดล
+  const manual=$("manual");
+  WORDS.forEach((w,i)=>{ const b=document.createElement("button"); b.className="secondary"; b.textContent=w.word; b.title="ปุ่มทดสอบคำตอบ"; b.addEventListener("click",()=>{if(running && order[index]===i) correct("manual");}); manual.appendChild(b); });
+
+  function dist(a,b){ return Math.hypot(a.x-b.x,a.y-b.y); }
+  function visible(lm){ return !!lm && (lm.visibility === undefined || lm.visibility > 0.40); }
+  function mid(a,b){ return {x:(a.x+b.x)/2,y:(a.y+b.y)/2}; }
+  function classify(pose){
+    if(!pose || pose.length < 29) return null;
+    const required=[0,7,8,11,12,15,16,23,24,25,26];
+    if(!required.every(i=>visible(pose[i]))) return null;
+    const nose=pose[0], leftShoulder=pose[11], rightShoulder=pose[12];
+    const leftWrist=pose[15], rightWrist=pose[16];
+    const shoulder=mid(leftShoulder,rightShoulder);
+    const hip=mid(pose[23],pose[24]), knee=mid(pose[25],pose[26]);
+    const wristsHigh=leftWrist.y < shoulder.y-0.10 && rightWrist.y < shoulder.y-0.10;
+    const leftAtFace=dist(leftWrist,nose)<0.20, rightAtFace=dist(rightWrist,nose)<0.20;
+    const bothAtFace=leftAtFace && rightAtFace;
+    const oneAtFace=leftAtFace !== rightAtFace;
+    const leftNearEar=dist(leftWrist,pose[7])<0.20;
+    const rightNearEar=dist(rightWrist,pose[8])<0.20;
+    const wristsSameSide=(leftWrist.x<nose.x && rightWrist.x<nose.x) || (leftWrist.x>nose.x && rightWrist.x>nose.x);
+    const wristsAtForehead=leftWrist.y<nose.y+0.015 && rightWrist.y<nose.y+0.015 && dist(leftWrist,nose)<0.27 && dist(rightWrist,nose)<0.27;
+    // ต้องเห็นช่วงลำตัวถึงเข่า เพื่อใช้ตำแหน่งสะโพกเทียบกับเข่า
+    const seated=hip.y > knee.y-0.03;
+    const standing=hip.y < knee.y-0.12;
+    if(wristsHigh) return "おきます";
+    if((leftNearEar && !rightNearEar) || (rightNearEar && !leftNearEar)) return "ききます";
+    if(bothAtFace && wristsSameSide) return "ねます"; // มือทั้งสองข้างอยู่ด้านเดียวของใบหน้าเหมือนหนุนหมอน
+    if(wristsAtForehead) return "みます"; // ยกมือทั้งสองข้างบริเวณดวงตา/หน้าผาก
+    if(bothAtFace) return "のみます"; // สองมือประคองแก้วใกล้ปาก
+    if(oneAtFace) return "たべます"; // มือเดียวหยิบอาหารเข้าปาก
+    if(seated) return "すわります";
+    if(standing) return "たちます";
+    return null;
+  }
+
+  async function setupCamera(){
+    $("cameraStatus").textContent="กำลังเปิดกล้องและโหลดระบบตรวจจับ...";
+    try{
+      stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:640,height:480},audio:false});
+      video.srcObject=stream; await video.play();
+      const vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+      poseLandmarker=await PoseLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task"},runningMode:"VIDEO",numPoses:1});
+      $("cameraStatus").textContent="เปิดกล้องแล้ว — จัดกล้องให้เห็นศีรษะถึงเข่า และทำท่าค้างประมาณ 1 วินาที";
+      detectLoop();
+    }catch(e){
+      $("cameraStatus").textContent="เปิดกล้องไม่สำเร็จ: "+e.message+" (สามารถใช้ปุ่มทดสอบแทนได้)";
+    }
+  }
+  function detectLoop(){
+    if(!video || video.readyState<2){ raf=requestAnimationFrame(detectLoop); return; }
+    const now=performance.now();
+    try{
+      const poseResult=poseLandmarker.detectForVideo(video,now);
+      const landmarks=poseResult.landmarks?.[0];
+      const detected=classify(landmarks);
+      $("detectStatus").textContent = landmarks
+        ? `สถานะการตรวจจับ: ${detected || "ยังไม่พบท่าทางที่กำหนด"}${running ? ` | โจทย์: ${current().word}` : " | กดเริ่มเกม"}`
+        : "สถานะการตรวจจับ: ไม่พบร่างกาย — ขยับเข้ากล้องและให้เห็นศีรษะถึงเข่า";
+      if(running && detected===current().word){
+        stableCount++;
+        if(stableCount>=5) correct("camera");
+      }else stableCount=0;
+    }catch(e){ /* ข้ามเฟรมที่ตรวจจับไม่ได้ */ }
+    raf=requestAnimationFrame(detectLoop);
+  }
+  $("camera").addEventListener("click",setupCamera);
+
+  window.addEventListener("beforeunload",()=>{ if(stream) stream.getTracks().forEach(t=>t.stop()); if(raf) cancelAnimationFrame(raf); });
+</script>
+</body>
+</html>
